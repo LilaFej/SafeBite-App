@@ -2,51 +2,47 @@ import React, { useState, useEffect } from "react";
 import { Provider as PaperProvider } from "react-native-paper";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { ActivityIndicator, View } from "react-native";
+import { auth } from "./src/services/firebaseConfig";
+import { onAuthStateChanged } from "firebase/auth";
 import LoginScreen from "./src/screens/LoginScreen";
 import MainTabs from "./src/navigation/MainTabs";
 
 const Stack = createNativeStackNavigator();
 
 export default function App() {
-  const [hasSeenWelcome, setHasSeenWelcome] = useState(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    checkWelcomeStatus();
-  }, [refreshKey]);
-
-  async function checkWelcomeStatus() {
-    try {
-     ;
-      const seen = await AsyncStorage.getItem("hasSeenWelcome");
-      setHasSeenWelcome(seen === "true");
-    } catch (e) {
-      setHasSeenWelcome(false);
-    }
-  }
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setLoading(false);
+    });
 
  
-  global.refreshApp = () => {
-    setHasSeenWelcome(null);
-    setRefreshKey(prev => prev + 1);
-  };
+    return unsubscribe;
+  }, []);
 
-  if (hasSeenWelcome === null) {
-    return null; 
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#f7fdf7" }}>
+        <ActivityIndicator size="large" color="#0f9b45" />
+      </View>
+    );
   }
 
   return (
     <PaperProvider>
       <NavigationContainer>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
-          {!hasSeenWelcome ? (
+          {!user ? (
             <Stack.Screen name="Login" component={LoginScreen} />
-          ) : null}
-          <Stack.Screen name="MainTabs" component={MainTabs} />
+          ) : (
+            <Stack.Screen name="MainTabs" component={MainTabs} />
+          )}
         </Stack.Navigator>
       </NavigationContainer>
     </PaperProvider>
   );
 }
-

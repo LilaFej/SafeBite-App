@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { View, FlatList, StyleSheet, ScrollView } from "react-native";
+import { View, FlatList, StyleSheet, ScrollView, Alert } from "react-native";
 import { Title, Avatar, Paragraph, Button, Card, ActivityIndicator, Text } from "react-native-paper";
 import { getFavorites, removeFavorite } from "../services/storage";
 import RestaurantCard from "../components/RestaurantCard";
 import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { auth } from "../services/firebaseConfig";
+import { signOut } from "firebase/auth";
 
 export default function ProfileScreen({ navigation }) {
   const [favorites, setFavorites] = useState([]);
@@ -13,22 +14,24 @@ export default function ProfileScreen({ navigation }) {
 
   useEffect(() => {
     load();
-    loadUserName();
+    loadUserInfo();
     const unsubscribe = navigation.addListener('focus', () => {
       load();
-      loadUserName();
+      loadUserInfo();
     });
     return unsubscribe;
   }, []);
 
-  async function loadUserName() {
+  function loadUserInfo() {
     try {
-      const name = await AsyncStorage.getItem("userName");
-      if (name) {
-        setUserName(`${name}'s Profile`);
+      const user = auth.currentUser;
+      if (user) {
+        
+        const displayName = user.displayName || user.email.split('@')[0];
+        setUserName(`${displayName}'s Profile`);
       }
     } catch (e) {
-      console.error("Failed to load user name:", e);
+      console.error("Failed to load user info:", e);
     }
   }
 
@@ -46,14 +49,11 @@ export default function ProfileScreen({ navigation }) {
 
   async function handleLogout() {
     try {
-      await AsyncStorage.removeItem("hasSeenWelcome");
-      await AsyncStorage.removeItem("userName");
+      await signOut(auth);
       
-      if (global.refreshApp) {
-        global.refreshApp();
-      }
     } catch (e) {
       console.error("Failed to logout:", e);
+      Alert.alert("Error", "Failed to log out. Please try again.");
     }
   }
 

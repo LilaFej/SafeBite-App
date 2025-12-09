@@ -1,23 +1,95 @@
 import React, { useState } from "react";
-import { View, StyleSheet, KeyboardAvoidingView, Platform, Image } from "react-native";
-import { Text, TextInput, Button } from "react-native-paper";
-import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { View, StyleSheet, KeyboardAvoidingView, Platform, Image, ScrollView, Alert } from "react-native";
+import { Text, TextInput, Button, HelperText } from "react-native-paper";
+import { auth } from "../services/firebaseConfig";
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
 
 export default function LoginScreen({ navigation }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState({});
 
-  async function handleContinue() {
-    if (name.trim()) {
-      await AsyncStorage.setItem("userName", name.trim());
-    }
-    await AsyncStorage.setItem("hasSeenWelcome", "true");
-    navigation.replace("MainTabs");
+  function validateEmail(email) {
+    const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return re.test(email);
   }
 
-  async function handleSkip() {
-    await AsyncStorage.setItem("hasSeenWelcome", "true");
-    navigation.replace("MainTabs");
+  function validateForm() {
+    const newErrors = {};
+    
+    if (!email.trim()) {
+      newErrors.email = "Email is required";
+    } else if (!validateEmail(email)) {
+      newErrors.email = "Please enter a valid email";
+    }
+    
+    if (!password) {
+      newErrors.password = "Password is required";
+    } else if (password.length < 6) {
+      newErrors.password = "Password must be at least 6 characters";
+    }
+    
+    if (isSignUp && !name.trim()) {
+      newErrors.name = "Name is required";
+    }
+    
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  }
+
+  async function handleSignUp() {
+    if (!validateForm()) return;
+    
+    setLoading(true);
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      console.log("User created:", userCredential.user.uid);
+      
+    } catch (error) {
+      console.error("Sign up error:", error);
+      let errorMessage = "Failed to create account";
+      
+      if (error.code === "auth/email-already-in-use") {
+        errorMessage = "This email is already registered. Please sign in instead.";
+      } else if (error.code === "auth/invalid-email") {
+        errorMessage = "Invalid email address";
+      } else if (error.code === "auth/weak-password") {
+        errorMessage = "Password is too weak";
+      }
+      
+      Alert.alert("Sign Up Error", errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSignIn() {
+    if (!validateForm()) return;
+    
+    setLoading(true);
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      
+    } catch (error) {
+      console.error("Sign in error:", error);
+      let errorMessage = "Failed to sign in";
+      
+      if (error.code === "auth/user-not-found" || error.code === "auth/invalid-credential") {
+        errorMessage = "Invalid email or password";
+      } else if (error.code === "auth/wrong-password") {
+        errorMessage = "Incorrect password";
+      } else if (error.code === "auth/invalid-email") {
+        errorMessage = "Invalid email address";
+      }
+      
+      Alert.alert("Sign In Error", errorMessage);
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -25,69 +97,125 @@ export default function LoginScreen({ navigation }) {
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <View style={styles.content}>
-        
-        <View style={styles.header}>
-          <Image 
-            source={require("../../assets/SafeBite-logo.png")} 
-            style={styles.logo}
-            resizeMode="contain"
-          />
-          <Text style={styles.tagline}>Find restaurants that match your dietary needs</Text>
-        </View>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.content}>
+         
+          <View style={styles.header}>
+            <Image 
+              source={require("../../assets/SafeBite-logo.png")} 
+              style={styles.logo}
+              resizeMode="contain"
+            />
+            <Text style={styles.tagline}>Find restaurants that match your dietary needs</Text>
+          </View>
 
-       
-        <View style={styles.welcomeSection}>
-          <Text style={styles.welcomeTitle}>Welcome!</Text>
-          <Text style={styles.welcomeSubtitle}>What should we call you?</Text>
-        </View>
+         
+          <View style={styles.welcomeSection}>
+            <Text style={styles.welcomeTitle}>
+              {isSignUp ? "Create Account" : "Welcome Back!"}
+            </Text>
+            <Text style={styles.welcomeSubtitle}>
+              {isSignUp ? "Sign up to save your favorite restaurants" : "Sign in to access your favorites"}
+            </Text>
+          </View>
 
-        
-        <View style={styles.inputSection}>
-          <TextInput
-            mode="outlined"
-            label="Your Name (Optional)"
-            value={name}
-            onChangeText={setName}
-            style={styles.input}
-            outlineColor="#e0e0e0"
-            activeOutlineColor="#0f9b45"
-            placeholder="Enter your name"
-            returnKeyType="done"
-            onSubmitEditing={handleContinue}
-          />
-        </View>
+         
+          <View style={styles.inputSection}>
+            {isSignUp && (
+              <>
+                <TextInput
+                  mode="outlined"
+                  label="Name"
+                  value={name}
+                  onChangeText={(text) => {
+                    setName(text);
+                    if (errors.name) setErrors({...errors, name: null});
+                  }}
+                  style={styles.input}
+                  outlineColor="#e0e0e0"
+                  activeOutlineColor="#0f9b45"
+                  placeholder="Enter your name"
+                  error={!!errors.name}
+                />
+                {errors.name && <HelperText type="error">{errors.name}</HelperText>}
+              </>
+            )}
 
-        
-        <View style={styles.buttonSection}>
-          <Button
-            mode="contained"
-            onPress={handleContinue}
-            style={styles.continueBtn}
-            contentStyle={styles.btnContent}
-            buttonColor="#0f9b45"
-            disabled={!name.trim()}
-          >
-            Continue
-          </Button>
+            <TextInput
+              mode="outlined"
+              label="Email"
+              value={email}
+              onChangeText={(text) => {
+                setEmail(text);
+                if (errors.email) setErrors({...errors, email: null});
+              }}
+              style={styles.input}
+              outlineColor="#e0e0e0"
+              activeOutlineColor="#0f9b45"
+              placeholder="Enter your email"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              error={!!errors.email}
+            />
+            {errors.email && <HelperText type="error">{errors.email}</HelperText>}
 
-          <Button
-            mode="text"
-            onPress={handleSkip}
-            style={styles.skipBtn}
-            textColor="#6c6c6c"
-          >
-            Skip for now
-          </Button>
-        </View>
+            <TextInput
+              mode="outlined"
+              label="Password"
+              value={password}
+              onChangeText={(text) => {
+                setPassword(text);
+                if (errors.password) setErrors({...errors, password: null});
+              }}
+              style={styles.input}
+              outlineColor="#e0e0e0"
+              activeOutlineColor="#0f9b45"
+              placeholder="Enter your password"
+              secureTextEntry={!showPassword}
+              error={!!errors.password}
+              right={
+                <TextInput.Icon
+                  icon={showPassword ? "eye-off" : "eye"}
+                  onPress={() => setShowPassword(!showPassword)}
+                />
+              }
+            />
+            {errors.password && <HelperText type="error">{errors.password}</HelperText>}
+          </View>
 
-        {/* Footer */}
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Your data is stored locally on your device
+          {/* Button Section */}
+          <View style={styles.buttonSection}>
+            <Button
+              mode="contained"
+              onPress={isSignUp ? handleSignUp : handleSignIn}
+              style={styles.continueBtn}
+              contentStyle={styles.btnContent}
+              buttonColor="#0f9b45"
+              loading={loading}
+              disabled={loading}
+            >
+              {isSignUp ? "Sign Up" : "Sign In"}
+            </Button>
+
+            <Button
+              mode="text"
+              onPress={() => {
+                setIsSignUp(!isSignUp);
+                setErrors({});
+              }}
+              style={styles.switchBtn}
+              textColor="#0f9b45"
+            >
+              {isSignUp ? "Already have an account? Sign In" : "Don't have an account? Sign Up"}
+            </Button>
+          </View>
+
+          
+          <Text style={styles.privacyNote}>
+            By continuing, you agree to our Terms of Service and Privacy Policy
           </Text>
         </View>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -97,14 +225,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#f7fdf7",
   },
+  scrollContent: {
+    flexGrow: 1,
+  },
   content: {
     flex: 1,
     paddingHorizontal: 24,
+    paddingVertical: 40,
     justifyContent: "center",
   },
   header: {
     alignItems: "center",
-    marginBottom: 48,
+    marginBottom: 40,
   },
   logo: {
     width: 280,
@@ -136,6 +268,7 @@ const styles = StyleSheet.create({
   input: {
     backgroundColor: "#fff",
     fontSize: 16,
+    marginBottom: 4,
   },
   buttonSection: {
     marginBottom: 24,
@@ -147,16 +280,13 @@ const styles = StyleSheet.create({
   btnContent: {
     height: 56,
   },
-  skipBtn: {
+  switchBtn: {
     marginTop: 8,
   },
-  footer: {
-    alignItems: "center",
-    paddingTop: 20,
-  },
-  footerText: {
+  privacyNote: {
     fontSize: 12,
     color: "#999",
     textAlign: "center",
+    paddingHorizontal: 20,
   },
 });
